@@ -1,0 +1,453 @@
+{
+  "workload": "Synthetic YouTube DOM: 1,000 comments; 3,000 resize events and 1,200 sidebar child mutations across 30 frames; 20 SPA navigations; one theater toggle.",
+  "caveat": "Instrumented synthetic browser workload. These are extension work counters and browser CPU timings, not measured YouTube FPS or real-world speedup.",
+  "samples": 3,
+  "chromium": "151.0.7922.34",
+  "baselineCommit": "9325924ddd06a868860ccaefee459747a94ecbcc",
+  "summary": {
+    "baseline": {
+      "startup": {
+        "rectReads": 0,
+        "heightReads": 4,
+        "markupReads": 1,
+        "markupCharacters": 378924,
+        "mutations": 26,
+        "theaterCallbacks": 0
+      },
+      "resizeChurn": {
+        "rectReads": 0,
+        "heightReads": 3060,
+        "markupReads": 0,
+        "markupCharacters": 0,
+        "mutations": 15300,
+        "theaterCallbacks": 0
+      },
+      "workload": {
+        "rectReads": 5,
+        "heightReads": 3100,
+        "markupReads": 20,
+        "markupCharacters": 7599640,
+        "mutations": 15586,
+        "theaterCallbacks": 21,
+        "theaterModeWrites": 1,
+        "activeStorageListeners": 1,
+        "activeTheaterListeners": 21,
+        "controls": 1
+      },
+      "timings": {
+        "TaskDurationMs": 3871.219,
+        "ScriptDurationMs": 1366.604,
+        "LayoutDurationMs": 1125.347,
+        "RecalcStyleDurationMs": 509.085,
+        "LayoutCount": 3121,
+        "RecalcStyleCount": 3121
+      },
+      "resizeTimings": {
+        "TaskDurationMs": 2855.782,
+        "ScriptDurationMs": 1132.244,
+        "LayoutDurationMs": 947.591,
+        "RecalcStyleDurationMs": 440.178,
+        "LayoutCount": 3060,
+        "RecalcStyleCount": 3060
+      },
+      "navigationTimings": {
+        "TaskDurationMs": 943.264,
+        "ScriptDurationMs": 234.36,
+        "LayoutDurationMs": 158.64,
+        "RecalcStyleDurationMs": 47.976,
+        "LayoutCount": 61,
+        "RecalcStyleCount": 61
+      }
+    },
+    "optimized": {
+      "startup": {
+        "rectReads": 0,
+        "heightReads": 2,
+        "markupReads": 0,
+        "markupCharacters": 0,
+        "mutations": 12,
+        "theaterCallbacks": 0
+      },
+      "resizeChurn": {
+        "rectReads": 0,
+        "heightReads": 30,
+        "markupReads": 0,
+        "markupCharacters": 0,
+        "mutations": 0,
+        "theaterCallbacks": 0
+      },
+      "workload": {
+        "rectReads": 5,
+        "heightReads": 50,
+        "markupReads": 0,
+        "markupCharacters": 0,
+        "mutations": 209,
+        "theaterCallbacks": 0,
+        "theaterModeWrites": 1,
+        "activeStorageListeners": 1,
+        "activeTheaterListeners": 0,
+        "controls": 1
+      },
+      "timings": {
+        "TaskDurationMs": 580.077,
+        "ScriptDurationMs": 79.98,
+        "LayoutDurationMs": 107.101,
+        "RecalcStyleDurationMs": 48.409,
+        "LayoutCount": 21,
+        "RecalcStyleCount": 21
+      },
+      "resizeTimings": {
+        "TaskDurationMs": 77.155,
+        "ScriptDurationMs": 25.081,
+        "LayoutDurationMs": 0,
+        "RecalcStyleDurationMs": 0,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 0
+      },
+      "navigationTimings": {
+        "TaskDurationMs": 489.601,
+        "ScriptDurationMs": 54.793,
+        "LayoutDurationMs": 107.101,
+        "RecalcStyleDurationMs": 48.409,
+        "LayoutCount": 21,
+        "RecalcStyleCount": 21
+      }
+    }
+  },
+  "results": {
+    "baseline": [
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 4,
+          "markupReads": 1,
+          "markupCharacters": 378924,
+          "mutations": 26,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 3060,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 15300,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 3100,
+          "markupReads": 20,
+          "markupCharacters": 7599640,
+          "mutations": 15586,
+          "theaterCallbacks": 21,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 21,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 3871.219,
+          "ScriptDurationMs": 1366.604,
+          "LayoutDurationMs": 1125.347,
+          "RecalcStyleDurationMs": 509.085,
+          "LayoutCount": 3121,
+          "RecalcStyleCount": 3121
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 2855.782,
+          "ScriptDurationMs": 1132.244,
+          "LayoutDurationMs": 947.591,
+          "RecalcStyleDurationMs": 440.178,
+          "LayoutCount": 3060,
+          "RecalcStyleCount": 3060
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 1015.437,
+          "ScriptDurationMs": 234.36,
+          "LayoutDurationMs": 177.756,
+          "RecalcStyleDurationMs": 68.907,
+          "LayoutCount": 61,
+          "RecalcStyleCount": 61
+        },
+        "errors": []
+      },
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 4,
+          "markupReads": 1,
+          "markupCharacters": 378924,
+          "mutations": 26,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 3060,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 15300,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 3100,
+          "markupReads": 20,
+          "markupCharacters": 7599640,
+          "mutations": 15586,
+          "theaterCallbacks": 21,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 21,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 5330.772,
+          "ScriptDurationMs": 2019.048,
+          "LayoutDurationMs": 1637.051,
+          "RecalcStyleDurationMs": 746.675,
+          "LayoutCount": 3121,
+          "RecalcStyleCount": 3121
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 4387.508,
+          "ScriptDurationMs": 1804.115,
+          "LayoutDurationMs": 1478.411,
+          "RecalcStyleDurationMs": 701.885,
+          "LayoutCount": 3060,
+          "RecalcStyleCount": 3060
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 943.264,
+          "ScriptDurationMs": 214.933,
+          "LayoutDurationMs": 158.64,
+          "RecalcStyleDurationMs": 44.79,
+          "LayoutCount": 61,
+          "RecalcStyleCount": 61
+        },
+        "errors": []
+      },
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 4,
+          "markupReads": 1,
+          "markupCharacters": 378924,
+          "mutations": 26,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 3060,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 15300,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 3100,
+          "markupReads": 20,
+          "markupCharacters": 7599640,
+          "mutations": 15586,
+          "theaterCallbacks": 21,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 21,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 3201.57,
+          "ScriptDurationMs": 1222.788,
+          "LayoutDurationMs": 948.139,
+          "RecalcStyleDurationMs": 419.623,
+          "LayoutCount": 3121,
+          "RecalcStyleCount": 3121
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 2433.97,
+          "ScriptDurationMs": 962.967,
+          "LayoutDurationMs": 811.217,
+          "RecalcStyleDurationMs": 371.647,
+          "LayoutCount": 3060,
+          "RecalcStyleCount": 3060
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 767.6,
+          "ScriptDurationMs": 259.821,
+          "LayoutDurationMs": 136.922,
+          "RecalcStyleDurationMs": 47.976,
+          "LayoutCount": 61,
+          "RecalcStyleCount": 61
+        },
+        "errors": []
+      }
+    ],
+    "optimized": [
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 2,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 12,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 30,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 0,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 50,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 209,
+          "theaterCallbacks": 0,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 0,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 580.077,
+          "ScriptDurationMs": 81.356,
+          "LayoutDurationMs": 110.079,
+          "RecalcStyleDurationMs": 48.409,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 90.476,
+          "ScriptDurationMs": 26.563,
+          "LayoutDurationMs": 0,
+          "RecalcStyleDurationMs": 0,
+          "LayoutCount": 0,
+          "RecalcStyleCount": 0
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 489.601,
+          "ScriptDurationMs": 54.793,
+          "LayoutDurationMs": 110.079,
+          "RecalcStyleDurationMs": 48.409,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "errors": []
+      },
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 2,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 12,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 30,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 0,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 50,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 209,
+          "theaterCallbacks": 0,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 0,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 630.775,
+          "ScriptDurationMs": 79.98,
+          "LayoutDurationMs": 106.704,
+          "RecalcStyleDurationMs": 50.786,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 77.155,
+          "ScriptDurationMs": 24.958,
+          "LayoutDurationMs": 0,
+          "RecalcStyleDurationMs": 0,
+          "LayoutCount": 0,
+          "RecalcStyleCount": 0
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 553.62,
+          "ScriptDurationMs": 55.022,
+          "LayoutDurationMs": 106.704,
+          "RecalcStyleDurationMs": 50.786,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "errors": []
+      },
+      {
+        "startup": {
+          "rectReads": 0,
+          "heightReads": 2,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 12,
+          "theaterCallbacks": 0
+        },
+        "resizeChurn": {
+          "rectReads": 0,
+          "heightReads": 30,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 0,
+          "theaterCallbacks": 0
+        },
+        "workload": {
+          "rectReads": 5,
+          "heightReads": 50,
+          "markupReads": 0,
+          "markupCharacters": 0,
+          "mutations": 209,
+          "theaterCallbacks": 0,
+          "theaterModeWrites": 1,
+          "activeStorageListeners": 1,
+          "activeTheaterListeners": 0,
+          "controls": 1
+        },
+        "timings": {
+          "TaskDurationMs": 459.874,
+          "ScriptDurationMs": 70.064,
+          "LayoutDurationMs": 107.101,
+          "RecalcStyleDurationMs": 24.844,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "resizeTimings": {
+          "TaskDurationMs": 75.146,
+          "ScriptDurationMs": 25.081,
+          "LayoutDurationMs": 0,
+          "RecalcStyleDurationMs": 0,
+          "LayoutCount": 0,
+          "RecalcStyleCount": 0
+        },
+        "navigationTimings": {
+          "TaskDurationMs": 384.728,
+          "ScriptDurationMs": 44.983,
+          "LayoutDurationMs": 107.101,
+          "RecalcStyleDurationMs": 24.844,
+          "LayoutCount": 21,
+          "RecalcStyleCount": 21
+        },
+        "errors": []
+      }
+    ]
+  }
+}

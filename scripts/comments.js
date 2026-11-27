@@ -19,9 +19,13 @@ const MAC_SHORTCUT_ICON_URLS = {
 
 // State for the current navigation
 let currentObserver = null;
-let currentInterval = null;
+let detectionTimeout = null;
+let detectionFrame = null;
 let activeExtensionCleanup = null;
 let activated = false;
+let navigationGeneration = 0;
+let navigationInProgress = false;
+let retainedView = null;
 
 // Listen for keyboard shortcut messages from the background script
 chrome.runtime.onMessage.addListener((message) => {
@@ -149,42 +153,66 @@ function removeDeveloperMessageToast() {
   if (toast) toast.remove();
 }
 
-function cleanup() {
+function cleanup({ retainView = false } = {}) {
+  navigationGeneration++;
   if (currentObserver) {
     currentObserver.disconnect();
     currentObserver = null;
   }
-  if (currentInterval) {
-    clearInterval(currentInterval);
-    currentInterval = null;
+  if (detectionTimeout !== null) {
+    clearTimeout(detectionTimeout);
+    detectionTimeout = null;
+  }
+  if (detectionFrame !== null) {
+    cancelAnimationFrame(detectionFrame);
+    detectionFrame = null;
   }
   if (activeExtensionCleanup) {
-    activeExtensionCleanup();
+    activeExtensionCleanup(retainView);
     activeExtensionCleanup = null;
   }
+  if (!retainView && retainedView) {
+    retainedView.restore();
+    retainedView = null;
+  }
   activated = false;
+  removeAnnouncementToast();
+  removeDeveloperMessageToast();
 }
 
-function areCommentsReady() {
+function getPageElements() {
   const comments = document.getElementById('comments');
-  return comments &&
-         !comments.hasAttribute('hidden') &&
-         comments.innerHTML.length > 100;
+  // Never serialize the comments tree: it can contain thousands of threads.
+  if (!comments || comments.hasAttribute('hidden') || !comments.firstElementChild ||
+      comments.closest('ytd-watch-flexy[hidden]')) return null;
+  const watch = comments.closest('ytd-watch-flexy') || document;
+  const player = watch.querySelector('.video-stream.html5-main-video');
+  const originalCommentsContainer = watch.querySelector('#below');
+  const sidebar = watch.querySelector('#secondary-inner');
+  const videoSizeButton = watch.querySelector('.ytp-size-button');
+  if (!player || !originalCommentsContainer || !sidebar || !videoSizeButton) return null;
+  return { commentsEl: comments, player, originalCommentsContainer, sidebar, videoSizeButton, watch };
 }
 
 function tryActivate() {
   if (activated) return true;
-  if (areCommentsReady()) {
+  if (!isVideoPageUrl()) return false;
+  const elements = getPageElements();
+  if (elements) {
+    activateExtension(elements);
     activated = true;
-    activateExtension();
     // Clean up detection mechanisms since we've activated
     if (currentObserver) {
       currentObserver.disconnect();
       currentObserver = null;
     }
-    if (currentInterval) {
-      clearInterval(currentInterval);
-      currentInterval = null;
+    if (detectionTimeout !== null) {
+      clearTimeout(detectionTimeout);
+      detectionTimeout = null;
+    }
+    if (detectionFrame !== null) {
+      cancelAnimationFrame(detectionFrame);
+      detectionFrame = null;
     }
     return true;
   }
@@ -192,50 +220,49 @@ function tryActivate() {
 }
 
 function detectComments() {
-  // Already ready? Activate immediately
-  if (tryActivate()) return;
+  if (navigationInProgress) return;
+  if (tryActivate() || currentObserver) return;
 
-  const comments = document.getElementById('comments');
-
-  // Tier 1: If #comments exists with hidden attribute, observe for unhide
-  if (comments && comments.hasAttribute('hidden')) {
-    currentObserver = new MutationObserver(() => {
-      if (!comments.hasAttribute('hidden')) {
-        currentObserver.disconnect();
-        currentObserver = null;
-        // Content may not be loaded yet — fall through to periodic check
-        if (!tryActivate()) {
-          startPeriodicCheck();
-        }
-      }
+  const generation = navigationGeneration;
+  // Only observe while the watch page is loading, and at most check once per
+  // frame. There is no idle polling or permanent whole-page subtree observer.
+  currentObserver = new MutationObserver(() => {
+    if (detectionFrame !== null) return;
+    detectionFrame = requestAnimationFrame(() => {
+      detectionFrame = null;
+      if (generation === navigationGeneration && !tryActivate()) observeLoadingPage();
     });
-    currentObserver.observe(comments, { attributes: true, attributeFilter: ['hidden'] });
-  }
+  });
 
-  // Tier 2: Periodic fallback check
-  startPeriodicCheck();
-}
-
-function startPeriodicCheck() {
-  // Don't start a second interval if one is already running
-  if (currentInterval) return;
-
-  let attempts = 0;
-  const maxAttempts = 60; // 30 seconds at 500ms intervals
-
-  currentInterval = setInterval(() => {
-    attempts++;
-    if (tryActivate() || attempts >= maxAttempts) {
-      clearInterval(currentInterval);
-      currentInterval = null;
+  function observeLoadingPage() {
+    currentObserver.disconnect();
+    const comments = document.getElementById('comments');
+    if (comments?.hasAttribute('hidden')) {
+      // Disabled/lazy comments must not wake Sidesy for player, chat, or caption
+      // mutations elsewhere on the page. Also notice replacement of this node.
+      currentObserver.observe(comments, { attributes: true, attributeFilter: ['hidden'] });
+      if (comments.parentNode) currentObserver.observe(comments.parentNode, { childList: true });
+    } else {
+      currentObserver.observe(document.querySelector('ytd-watch-flexy:not([hidden])') || document.body, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'],
+      });
     }
-  }, 500);
+  }
+  observeLoadingPage();
+  detectionTimeout = setTimeout(() => {
+    currentObserver?.disconnect();
+    currentObserver = null;
+    detectionTimeout = null;
+    if (detectionFrame !== null) cancelAnimationFrame(detectionFrame);
+    detectionFrame = null;
+  }, 30000);
 }
 
 function onNavigate() {
+  navigationInProgress = false;
   const isVideoPage = isVideoPageUrl();
 
-  cleanup();
+  cleanup({ retainView: isVideoPage });
 
   if (!isVideoPage) {
     removeAnnouncementToast();
@@ -248,6 +275,21 @@ function onNavigate() {
 
 // YouTube fires this event when SPA navigation completes
 document.addEventListener('yt-navigate-finish', onNavigate);
+document.addEventListener('yt-navigate-start', () => {
+  navigationInProgress = true;
+  cleanup({ retainView: true });
+});
+// YouTube may lazily create comments after the bounded initial loading window.
+document.addEventListener('yt-page-data-updated', () => {
+  if (!activated && isVideoPageUrl()) detectComments();
+});
+document.addEventListener('scroll', () => {
+  if (!activated && !currentObserver && isVideoPageUrl()) detectComments();
+}, { passive: true, capture: true });
+window.addEventListener('pagehide', cleanup);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) onNavigate();
+});
 
 // Also handle the initial page load (e.g. direct URL paste or refresh)
 if (document.readyState === 'loading') {
@@ -277,11 +319,11 @@ function saveSidebarExpanded(isExpanded) {
 Shows a dismissable "What's New" banner inside the sidebar view
 if there is a pending announcement in storage.
 */
-function maybeShowAnnouncement(isDark) {
+function maybeShowAnnouncement(isDark, signal) {
   if (!isVideoPageUrl()) return;
 
   chrome.storage.local.get(["pending_announcement"]).then((data) => {
-    if (!isVideoPageUrl()) return;
+    if (signal.aborted || !isVideoPageUrl()) return;
 
     const version = data.pending_announcement;
     if (!version) return;
@@ -345,7 +387,7 @@ function maybeShowAnnouncement(isDark) {
     banner.append(titleRow, list);
 
     document.body.append(banner);
-  });
+  }).catch(() => {});
 }
 
 function getDeveloperMessageConfig() {
@@ -482,19 +524,19 @@ function renderDeveloperMessage(isDark, config, state) {
   document.body.append(toast);
 }
 
-function maybeShowDeveloperMessage(isDark) {
+function maybeShowDeveloperMessage(isDark, signal) {
   const config = getDeveloperMessageConfig();
   if (!config || !isVideoPageUrl()) return;
 
-  window.setTimeout(() => {
-    if (!isVideoPageUrl()) return;
+  const timeout = window.setTimeout(() => {
+    if (signal.aborted || !isVideoPageUrl()) return;
 
     chrome.storage.local.get([
       'developer_message_state',
       'extension_installed_at',
       'pending_announcement',
     ]).then((data) => {
-      if (!isVideoPageUrl()) return;
+      if (signal.aborted || !isVideoPageUrl()) return;
 
       const now = Date.now();
       const state = getDeveloperMessageState(config, data.developer_message_state, now);
@@ -516,6 +558,7 @@ function maybeShowDeveloperMessage(isDark) {
       renderDeveloperMessage(isDark, config, state);
     }).catch(() => {});
   }, config.showDelayMs);
+  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
 }
 
 /*
@@ -524,17 +567,43 @@ A button is then added to the comments section to toggle between
 default view and sidebar view, and event listeners are attached.
 */
 
-function activateExtension() {
-  const commentsEl = document.querySelector('#comments');
-  const page = document.querySelector('html');
-  const player = document.querySelector('.video-stream.html5-main-video');
-  const originalCommentsContainer = document.querySelector('#below');
-  const sidebar = document.querySelector('#secondary-inner');
-  const videoSizeButton = document.querySelector('.ytp-size-button');
+function activateExtension({ commentsEl, player, originalCommentsContainer, sidebar, videoSizeButton, watch }) {
+  const page = document.documentElement;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const frames = new Set();
+  let layoutFrame = null;
+  let positionDirty = false;
+  // YouTube reuses its comments tree between videos. Retain its position across
+  // watch-to-watch navigation: detaching thousands of live custom elements twice
+  // per video costs far more than the controller's own work.
+  const previousView = retainedView?.commentsEl === commentsEl ? retainedView : null;
+  if (retainedView && !previousView) retainedView.restore();
+  retainedView = null;
+  const originalStyle = previousView?.originalStyle || new Map(['height'].map((property) => [property, {
+    value: commentsEl.style.getPropertyValue(property),
+    priority: commentsEl.style.getPropertyPriority(property),
+  }]));
+  const originalClasses = previousView?.originalClasses || new Map(
+    ['extension-control', 'popout', 'dark-mode', 'light-mode', 'sidesy-height-expand', 'sidesy-height-collapse']
+      .map((name) => [name, commentsEl.classList.contains(name)])
+  );
+  const originalPosition = previousView?.originalPosition || document.createComment('sidesy-original-comments-position');
+  if (!previousView) commentsEl.before(originalPosition);
+  else if (!originalPosition.isConnected) originalCommentsContainer.append(originalPosition);
 
-  let boolTheaterMode = videoSizeButton
-    .getAttribute('data-title-no-tooltip')
-    .includes('Default');
+  function nextFrame(callback) {
+    const frame = requestAnimationFrame(() => {
+      frames.delete(frame);
+      if (!signal.aborted) callback();
+    });
+    frames.add(frame);
+    return frame;
+  }
+
+  function isTheaterMode() {
+    return watch !== document && watch.hasAttribute('theater');
+  }
 
   const isDark = page.hasAttribute('dark');
   commentsEl.classList.add('extension-control');
@@ -570,6 +639,9 @@ function activateExtension() {
   let isSidebarExpanded = false;
   let autoScrollOnToggle = true;
   let sidebarHeightAnimationTimeout = null;
+  let renderedExpandState = null;
+  let renderedTooltip = null;
+  let shortcutInfo = null;
 
   function isSidebarMode() {
     return commentsEl.classList.contains('popout');
@@ -597,17 +669,47 @@ function activateExtension() {
     if (nextSibling !== commentsEl) {
       sidebar.insertBefore(commentsEl, nextSibling);
     }
-    syncSidebarHeightWithNextFrame();
   }
 
-  const sidebarObserver = new MutationObserver(syncSidebarPosition);
-  sidebarObserver.observe(sidebar, { childList: true });
+  const sidebarObserver = new MutationObserver(() => scheduleSidebarLayout(true));
+  const geometryObserver = new ResizeObserver(() => scheduleSidebarLayout());
+  let observingSidebar = false;
+  const masthead = document.getElementById('masthead-container');
+
+  function observeSidebar(enabled) {
+    if (observingSidebar === enabled) return;
+    observingSidebar = enabled;
+    if (enabled) {
+      sidebarObserver.observe(sidebar, { childList: true });
+      // Observe inputs, never the comments height that this code itself writes.
+      geometryObserver.observe(player);
+      geometryObserver.observe(sidebar);
+      if (masthead) geometryObserver.observe(masthead);
+    } else {
+      sidebarObserver.disconnect();
+      geometryObserver.disconnect();
+    }
+  }
+
+  function scheduleSidebarLayout(reposition = false) {
+    if (signal.aborted || !isSidebarMode()) return;
+    positionDirty ||= reposition === true;
+    if (layoutFrame !== null) return;
+    layoutFrame = nextFrame(() => {
+      layoutFrame = null;
+      if (!commentsEl.isConnected || !sidebar.isConnected || !isSidebarMode()) return;
+      if (positionDirty) {
+        positionDirty = false;
+        syncSidebarPosition();
+      }
+      syncSidebarHeight();
+    });
+  }
 
   function getYouTubeHeaderBottom() {
-    const header = document.querySelector('#masthead-container');
-    if (!header) return 0;
+    if (!masthead) return 0;
 
-    return Math.max(0, header.getBoundingClientRect().bottom);
+    return Math.max(0, masthead.getBoundingClientRect().bottom);
   }
 
   function getSidebarContentAboveHeight() {
@@ -631,6 +733,9 @@ function activateExtension() {
 
   function updateExpandCommentsButton() {
     const isVisible = isSidebarMode();
+    const state = `${isVisible}:${isSidebarExpanded}`;
+    if (renderedExpandState === state) return;
+    renderedExpandState = state;
     expandCommentsButton.hidden = !isVisible;
     expandCommentsButton.setAttribute('aria-expanded', String(isSidebarExpanded));
 
@@ -666,13 +771,8 @@ function activateExtension() {
   function syncSidebarHeight() {
     if (!isSidebarMode()) return;
 
-    commentsEl.style.height = `${getSidebarHeight()}px`;
-    updateExpandCommentsButton();
-  }
-
-  function syncSidebarHeightWithNextFrame() {
-    syncSidebarHeight();
-    requestAnimationFrame(syncSidebarHeight);
+    const height = `${Math.round(getSidebarHeight())}px`;
+    if (commentsEl.style.height !== height) commentsEl.style.height = height;
   }
 
   function setSidebarHeightAnimation(isExpanding) {
@@ -748,7 +848,7 @@ function activateExtension() {
   }
 
   function getAnchorDelta(anchor, mode) {
-    if (!anchor) return;
+    if (!anchor) return null;
 
     let anchorEl = anchor.element;
     if (!anchorEl || !anchorEl.isConnected) return null;
@@ -774,6 +874,9 @@ function activateExtension() {
   }
 
   function updateTooltip(text, shortcutInfo) {
+    const state = `${text}:${shortcutInfo?.isRegistered}:${shortcutInfo?.shortcut}`;
+    if (renderedTooltip === state) return;
+    renderedTooltip = state;
     tooltip.textContent = '';
 
     const textNode = document.createElement('span');
@@ -790,15 +893,17 @@ function activateExtension() {
   }
 
   function syncAndRenderTooltip() {
-    getToggleShortcutInfo().then((shortcutInfo) => {
-      updateTooltip(getTooltipText(), shortcutInfo);
+    getToggleShortcutInfo().then((info) => {
+      if (signal.aborted) return;
+      shortcutInfo = info;
+      updateTooltip(getTooltipText(), info);
     });
   }
 
   function defaultView() {
-    commentsEl.style.display = 'none';
+    observeSidebar(false);
     commentsEl.classList.remove('popout', 'dark-mode', 'light-mode');
-    commentsEl.style.height = 'auto';
+    commentsEl.style.removeProperty('height');
     updateExpandCommentsButton();
     iconContainer.innerHTML = `
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="comments-icon ${
@@ -807,14 +912,16 @@ function activateExtension() {
         <path stroke-linecap="round" stroke-linejoin="round" d="M12.75 15l3-3m0 0l-3-3m3 3h-7.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>`;
 
-    originalCommentsContainer.append(commentsEl);
-    commentsEl.style.display = 'block';
-
-    savePosition('default');
+    if (originalPosition.isConnected) {
+      if (originalPosition.nextSibling !== commentsEl) originalPosition.after(commentsEl);
+    } else if (commentsEl.parentElement !== originalCommentsContainer) {
+      originalCommentsContainer.append(commentsEl);
+    }
+    updateTooltip(getTooltipText(), shortcutInfo);
   }
 
   function sidebarView() {
-    if (boolTheaterMode) {
+    if (isTheaterMode()) {
       videoSizeButton.click();
     }
     commentsEl.classList.add('popout', isDark ? 'dark-mode' : 'light-mode');
@@ -825,12 +932,16 @@ function activateExtension() {
       <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 9l-3 3m0 0l3 3m-3-3h7.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>`;
 
-    syncSidebarPosition();
-
-    savePosition('sidebar');
+    updateExpandCommentsButton();
+    updateTooltip(getTooltipText(), shortcutInfo);
+    observeSidebar(true);
+    scheduleSidebarLayout(true);
   }
 
   function switchMode(targetMode, preserveAnchor = true) {
+    if (signal.aborted) return;
+    pendingScrollRestore?.();
+    savePosition(targetMode);
     if (targetMode === 'default' && !autoScrollOnToggle) {
       const { scrollX, scrollY } = window;
       const overflowAnchor = page.style.getPropertyValue('overflow-anchor');
@@ -839,13 +950,17 @@ function activateExtension() {
       page.style.setProperty('overflow-anchor', 'none');
       defaultView();
       window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
-      requestAnimationFrame(() => {
-        window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+      pendingScrollRestore = () => {
         if (overflowAnchor) {
           page.style.setProperty('overflow-anchor', overflowAnchor, overflowAnchorPriority);
         } else {
           page.style.removeProperty('overflow-anchor');
         }
+        pendingScrollRestore = null;
+      };
+      nextFrame(() => {
+        window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+        pendingScrollRestore?.();
       });
       return;
     }
@@ -858,7 +973,7 @@ function activateExtension() {
     if (targetMode === 'sidebar') {
       page.scrollIntoView({ behavior: 'smooth' });
       if (!anchor) return;
-      requestAnimationFrame(() => {
+      nextFrame(() => {
         restoreTopCommentAnchor(anchor, 'sidebar');
       });
       return;
@@ -866,7 +981,7 @@ function activateExtension() {
 
     if (!anchor) return;
 
-    requestAnimationFrame(() => {
+    nextFrame(() => {
       restoreTopCommentAnchor(anchor, targetMode);
     });
   }
@@ -879,7 +994,8 @@ function activateExtension() {
     const willExpand = !isSidebarExpanded;
     setSidebarHeightAnimation(willExpand);
     isSidebarExpanded = willExpand;
-    syncSidebarHeight();
+    updateExpandCommentsButton();
+    scheduleSidebarLayout();
     saveSidebarExpanded(isSidebarExpanded);
   }
 
@@ -898,43 +1014,78 @@ function activateExtension() {
   header.append(expandCommentsButton, popButton);
   commentsEl.prepend(header);
 
-  videoSizeButton.addEventListener('click', () => {
-    boolTheaterMode = !boolTheaterMode;
-
-    if (boolTheaterMode && isSidebarMode()) {
+  let pendingScrollRestore = null;
+  function handleTheaterChange() {
+    if (isTheaterMode() && isSidebarMode()) {
       switchMode('default');
     }
-  });
-  popButton.addEventListener('click', handleToggleClick);
-  popButton.addEventListener('mouseenter', syncAndRenderTooltip);
-  expandCommentsButton.addEventListener('click', handleExpandCommentsClick);
-  document.addEventListener('keydown', handleExpandCommentsKeydown);
-  window.addEventListener('resize', syncSidebarHeight);
+  }
+  // The watch-page attribute is authoritative, including keyboard shortcuts and
+  // localized YouTube controls. Click parity drifts and leaked across videos.
+  const theaterObserver = new MutationObserver(handleTheaterChange);
+  if (watch !== document) {
+    theaterObserver.observe(watch, { attributes: true, attributeFilter: ['theater'] });
+  }
+  popButton.addEventListener('click', handleToggleClick, { signal });
+  popButton.addEventListener('mouseenter', syncAndRenderTooltip, { signal });
+  expandCommentsButton.addEventListener('click', handleExpandCommentsClick, { signal });
+  document.addEventListener('keydown', handleExpandCommentsKeydown, { signal });
+  window.addEventListener('resize', scheduleSidebarLayout, { signal, passive: true });
   function handleStorageChange(changes, areaName) {
     if (areaName === 'local' && changes.auto_scroll_on_toggle) {
       autoScrollOnToggle = changes.auto_scroll_on_toggle.newValue !== false;
     }
   }
   chrome.storage.onChanged.addListener(handleStorageChange);
-  activeExtensionCleanup = () => {
+  function restoreView() {
+    if (commentsEl.isConnected && originalPosition.isConnected && originalPosition.nextSibling !== commentsEl) {
+      originalPosition.after(commentsEl);
+    } else if (commentsEl.isConnected && !originalPosition.isConnected) {
+      const container = watch.querySelector('#below');
+      if (container && commentsEl.parentElement !== container) container.append(commentsEl);
+    }
+    originalPosition.remove();
+    for (const [property, { value, priority }] of originalStyle) {
+      if (value) commentsEl.style.setProperty(property, value, priority);
+      else commentsEl.style.removeProperty(property);
+    }
+    for (const [name, present] of originalClasses) commentsEl.classList.toggle(name, present);
+  }
+
+  activeExtensionCleanup = (retainView) => {
+    lifetime.abort();
+    for (const frame of frames) cancelAnimationFrame(frame);
+    frames.clear();
+    layoutFrame = null;
+    pendingScrollRestore?.();
     chrome.storage.onChanged.removeListener(handleStorageChange);
     sidebarObserver.disconnect();
+    geometryObserver.disconnect();
+    theaterObserver.disconnect();
     if (sidebarHeightAnimationTimeout) {
       clearTimeout(sidebarHeightAnimationTimeout);
       sidebarHeightAnimationTimeout = null;
+      commentsEl.classList.remove('sidesy-height-expand', 'sidesy-height-collapse');
     }
-    document.removeEventListener('keydown', handleExpandCommentsKeydown);
-    window.removeEventListener('resize', syncSidebarHeight);
+    header.remove();
+    if (retainView) {
+      retainedView = { commentsEl, originalStyle, originalClasses, originalPosition, restore: restoreView };
+    } else {
+      restoreView();
+    }
   };
 
   chrome.storage.local.get(['comments_placement', 'sidebar_comments_expanded', 'auto_scroll_on_toggle']).then((data) => {
+    if (signal.aborted) return;
     isSidebarExpanded = data.sidebar_comments_expanded === true;
     autoScrollOnToggle = data.auto_scroll_on_toggle !== false;
 
     if (data.comments_placement === 'default') defaultView();
     else sidebarView();
+  }).catch(() => {
+    if (!signal.aborted) defaultView();
   });
 
-  maybeShowAnnouncement(isDark);
-  maybeShowDeveloperMessage(isDark);
+  maybeShowAnnouncement(isDark, signal);
+  maybeShowDeveloperMessage(isDark, signal);
 }

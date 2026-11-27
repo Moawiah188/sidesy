@@ -1,0 +1,13 @@
+{
+  "name": "sidesy-performance-fork",
+  "version": "1.10.1",
+  "private": true,
+  "description": "Browser regression tests and repeatable performance checks for Sidesy",
+  "scripts": {
+    "test": "playwright test",
+    "benchmark": "node tests/benchmark.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
